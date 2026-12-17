@@ -32,6 +32,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.Iterator;
 import java.util.Random;
@@ -74,6 +75,32 @@ public class MainActivity extends Activity {
     private final Runnable hideBubble = () -> {
         if (bubble != null) fade(bubble, false);
     };
+    private final Runnable framer = new Runnable() {
+        @Override
+        public void run() {
+            if (mascot != null && mascot.routine() != null) {
+                mascot.nextFrame();
+                handler.postDelayed(this, mascot.routine().frameMillis());
+            } else {
+                handler.postDelayed(this, 1000);
+            }
+        }
+    };
+    /** Cada cierto tiempo la mascota suelta algo con gracia (sin que haya que tocarla). */
+    private final Runnable chatter = new Runnable() {
+        @Override
+        public void run() {
+            if (mascot != null && (sheet == null || !sheet.isShowing())) say(quip());
+            handler.postDelayed(this, 28000 + rnd.nextInt(22000));
+        }
+    };
+    private String phaseNow = Fertility.SIN_DATOS;
+    private View phaseCardView;
+
+    private String quip() {
+        return Quips.pick(theme, phaseNow, Routine.now(), rnd.nextLong());
+    }
+
     private final Runnable blinker = new Runnable() {
         @Override
         public void run() {
@@ -121,7 +148,11 @@ public class MainActivity extends Activity {
         if (sel.isAfter(LocalDate.now())) sel = LocalDate.now();
         render();
         handler.removeCallbacks(blinker);
-        if (motion()) handler.postDelayed(blinker, 2000);
+        if (motion()) {
+            handler.postDelayed(blinker, 2000);
+            handler.postDelayed(framer, 800);
+        }
+        handler.postDelayed(chatter, 1800);
         if (Account.signedIn(this)) {
             new Thread(() -> {
                 if (Account.sync(getApplicationContext())) runOnUiThread(() -> {
@@ -273,14 +304,17 @@ public class MainActivity extends Activity {
             mascotBox = new FrameLayout(this);
             mascotBox.setClipChildren(false);
             mascotBox.setClipToPadding(false);
-            mascotBox.setLayoutParams(new FrameLayout.LayoutParams(dp(104), dp(110), Gravity.CENTER));
+            mascotBox.setLayoutParams(new FrameLayout.LayoutParams(dp(136), dp(136), Gravity.CENTER));
             mascot = new MascotView(this, theme.mascot);
             mascot.setMood(mood);
-            mascot.setContentDescription("Mascota " + theme.name + ". Tócala para que te diga algo.");
+            Routine rt = Routine.now();
+            mascot.setRoutine(rt);
+            mascot.setContentDescription("Mascota " + theme.name + ", " + rt.label.toLowerCase()
+                    + ". Tócala para que te diga algo.");
             mascot.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
             mascot.setOnClickListener(v -> {
                 jump();
-                say(pick(theme.phrases(mood)));
+                say(quip());
             });
             mascotBox.addView(mascot);
             ringBox.addView(mascotBox);
@@ -301,6 +335,17 @@ public class MainActivity extends Activity {
             ringBox.addView(mid);
         }
         hero.addView(ringBox);
+        phaseNow = fx.phase;
+        if (!Fertility.SIN_DATOS.equals(fx.phase)) {
+            TextView pill = phasePill(fx, cy);
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-2, -2);
+            plp.topMargin = dp(10);
+            pill.setLayoutParams(plp);
+            pill.setOnClickListener(v -> {
+                if (phaseCardView != null) scroll.smoothScrollTo(0, phaseCardView.getTop() - dp(12));
+            });
+            hero.addView(pill);
+        }
         if (theme.mascot != null) {
             bubble = text("", 14, INK, false);
             bubble.setPadding(dp(14), dp(10), dp(14), dp(10));
@@ -358,7 +403,7 @@ public class MainActivity extends Activity {
 
         section("Hoy");
         root.addView(insights(cy, fx, today));
-        phaseCard(fx);
+        phaseCard(fx, cy, today);
 
         section("Calendario");
         calendarCard(cy, fx, today);
@@ -1108,11 +1153,109 @@ public class MainActivity extends Activity {
         return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
-    private void phaseCard(Fertility fx) {
+    /** Color de cada etapa: el mismo en la píldora, la línea del ciclo y su lista. */
+    private int phaseColor(String ph) {
+        switch (ph) {
+            case Fertility.MENSTRUAL: return ACCENT;
+            case Fertility.FOLICULAR: return 0xFFE9B949;
+            case Fertility.FERTIL: return 0xFF6CC3B0;
+            case Fertility.OVULACION: return FERTILE;
+            case Fertility.LUTEA: return 0xFFA48BD8;
+            default: return MUTED;
+        }
+    }
+
+    /** «● Fase folicular · día 6»: la etapa de hoy, a la vista bajo el anillo. */
+    private TextView phasePill(Fertility fx, Cycles cy) {
+        int col = phaseColor(fx.phase);
+        String txt = fx.title() + (cy.last != null ? " · día " + cy.dayOfCycle : "");
+        android.text.SpannableString sp = new android.text.SpannableString("●  " + txt);
+        sp.setSpan(new android.text.style.ForegroundColorSpan(col), 0, 1, 0);
+        TextView t = text("", 15, INK, true);
+        t.setText(sp);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(dp(40));
+        t.setPadding(dp(16), dp(8), dp(16), dp(8));
+        t.setBackground(round(blend(CARD, (col & 0x00FFFFFF) | 0x33000000), dp(999), 0));
+        t.setContentDescription("Etapa de hoy: " + txt + ". Toca para ver todas las etapas.");
+        ripple(t, dp(999));
+        return t;
+    }
+
+    private void phaseCard(Fertility fx, Cycles cy, LocalDate today) {
         LinearLayout c = card();
-        c.addView(text(fx.title(), 18, INK, true));
+        phaseCardView = c;
+        TextView head = text("Tu ciclo ahora", 13, MUTED, true);
+        c.addView(head);
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        View dot = new View(this);
+        GradientDrawable dg = new GradientDrawable();
+        dg.setShape(GradientDrawable.OVAL);
+        dg.setColor(phaseColor(fx.phase));
+        dot.setBackground(dg);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(14), dp(14));
+        dlp.rightMargin = dp(8);
+        dot.setLayoutParams(dlp);
+        titleRow.addView(dot);
+        titleRow.addView(text(fx.title(), 22, INK, true));
+        titleRow.setPadding(0, dp(4), 0, 0);
+        c.addView(titleRow);
+
+        java.util.List<Fertility.Seg> segs = fx.segments();
+        if (!segs.isEmpty()) {
+            int[] cols = new int[segs.size()];
+            for (int i = 0; i < segs.size(); i++) cols[i] = phaseColor(segs.get(i).phase);
+            PhaseBar bar = new PhaseBar(this, segs, cols, today, INK);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+            blp.topMargin = dp(8);
+            bar.setLayoutParams(blp);
+            bar.setContentDescription("Línea del ciclo con las etapas y el día de hoy");
+            c.addView(bar);
+
+            Fertility.Seg next = null;
+            for (int i = 0; i < segs.size(); i++) {
+                Fertility.Seg sg = segs.get(i);
+                boolean now = sg.has(today);
+                if (next == null && sg.a.isAfter(today)) next = sg;
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setMinimumHeight(dp(36));
+                row.setPadding(dp(10), dp(4), dp(10), dp(4));
+                if (now) row.setBackground(round(blend(CARD, (phaseColor(sg.phase) & 0x00FFFFFF) | 0x2A000000), dp(12), 0));
+                View d = new View(this);
+                GradientDrawable g = new GradientDrawable();
+                g.setShape(GradientDrawable.OVAL);
+                g.setColor(phaseColor(sg.phase));
+                d.setBackground(g);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(10), dp(10));
+                lp.rightMargin = dp(10);
+                d.setLayoutParams(lp);
+                row.addView(d);
+                TextView n = text(Fertility.name(sg.phase), 15, INK, now);
+                n.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+                row.addView(n);
+                String when = range(sg.a, sg.b);
+                if (now) when += "  ·  hoy";
+                row.addView(text(when, 14, now ? INK : MUTED, now));
+                c.addView(row);
+            }
+            if (next != null) {
+                long in = java.time.temporal.ChronoUnit.DAYS.between(today, next.a);
+                TextView nx = text("Lo siguiente: " + Fertility.name(next.phase).toLowerCase()
+                        + (in == 1 ? " mañana" : " en " + in + " días"), 15, INK, true);
+                nx.setPadding(dp(2), dp(10), 0, 0);
+                c.addView(nx);
+            } else if (cy.hasRange()) {
+                TextView nx = text("Lo siguiente: tu regla, entre el " + Cycles.fmt(cy.winStart) + " y el "
+                        + Cycles.fmt(cy.winEnd), 15, INK, true);
+                nx.setPadding(dp(2), dp(10), 0, 0);
+                c.addView(nx);
+            }
+        }
+
         TextView ex = text(fx.explain(), 15, MUTED, false);
-        ex.setPadding(0, dp(6), 0, 0);
+        ex.setPadding(0, dp(10), 0, 0);
         c.addView(ex);
         String note = null;
         if (fx.suggestTest()) {
@@ -1139,6 +1282,59 @@ public class MainActivity extends Activity {
             foot.setPadding(dp(2), dp(12), 0, 0);
             c.addView(foot);
         }
+    }
+
+    /** Ánimos del día en orden: [{"h":"14:05","m":"Sensible"}]. Lee también el formato antiguo ("m": uno solo). */
+    static JSONArray moods(JSONObject entry) {
+        JSONArray ms = entry.optJSONArray("ms");
+        JSONArray out = new JSONArray();
+        if (ms != null) {
+            for (int i = 0; i < ms.length(); i++) if (ms.optJSONObject(i) != null) out.put(ms.optJSONObject(i));
+        } else if (entry.has("m")) {
+            JSONObject it = new JSONObject();
+            put(it, "h", "");
+            put(it, "m", entry.optString("m"));
+            out.put(it);
+        }
+        return out;
+    }
+
+    /** La lista de ánimos del día, con su hora; cada uno se puede quitar. */
+    private View moodLog(JSONObject entry, JSONArray ms) {
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(4), dp(6), dp(4), 0);
+        for (int i = ms.length() - 1; i >= 0; i--) {
+            JSONObject it = ms.optJSONObject(i);
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(dp(40));
+            String h = it.optString("h");
+            TextView time = text(h.isEmpty() ? "—" : h, 14, MUTED, false);
+            time.setLayoutParams(new LinearLayout.LayoutParams(dp(56), -2));
+            row.addView(time);
+            TextView m = text(it.optString("m"), 15, INK, i == ms.length() - 1);
+            m.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(m);
+            TextView del = text("Quitar", 13, MUTED, false);
+            del.setGravity(Gravity.CENTER);
+            del.setMinHeight(dp(40));
+            del.setPadding(dp(12), 0, dp(4), 0);
+            del.setContentDescription("Quitar " + it.optString("m") + (h.isEmpty() ? "" : " de las " + h));
+            int idx = i;
+            del.setOnClickListener(v -> {
+                JSONArray nx = new JSONArray();
+                for (int k = 0; k < ms.length(); k++) if (k != idx) nx.put(ms.optJSONObject(k));
+                entry.remove("m");
+                if (nx.length() == 0) entry.remove("ms");
+                else put(entry, "ms", nx);
+                lastChip = null;
+                saveEntry(entry);
+            });
+            row.addView(del);
+            list.addView(row);
+        }
+        return list;
     }
 
     private java.time.YearMonth calMonth;
@@ -1367,12 +1563,29 @@ public class MainActivity extends Activity {
             else put(entry, "sy", nx);
             saveEntry(entry);
         });
-        box.addView(label("Ánimo"));
-        chips(box, "m", MOODS, 3, m -> m.equals(entry.optString("m")), m -> {
-            if (m.equals(entry.optString("m"))) entry.remove("m");
-            else put(entry, "m", m);
+        boolean isToday = sel.equals(today);
+        box.addView(label(isToday ? "Ánimo · ¿cómo te sientes ahora?" : "Ánimo de ese día"));
+        JSONArray ms = moods(entry);
+        String lastMood = ms.length() == 0 ? "" : ms.optJSONObject(ms.length() - 1).optString("m");
+        chips(box, "m", MOODS, 3, m -> m.equals(lastMood), m -> {
+            JSONArray nx = moods(entry);
+            String hh = isToday ? LocalTime.now().withSecond(0).withNano(0).toString() : "";
+            JSONObject before = nx.length() == 0 ? null : nx.optJSONObject(nx.length() - 1);
+            if (before != null && m.equals(before.optString("m")) && hh.equals(before.optString("h"))) return;
+            JSONObject it = new JSONObject();
+            put(it, "h", hh);
+            put(it, "m", m);
+            nx.put(it);
+            entry.remove("m");
+            put(entry, "ms", nx);
             saveEntry(entry);
         });
+        if (ms.length() > 0) box.addView(moodLog(entry, ms));
+        else {
+            TextView hint = text("Puedes anotar varias veces al día: cada toque queda con su hora.", 12, MUTED, false);
+            hint.setPadding(dp(4), dp(4), 0, 0);
+            box.addView(hint);
+        }
         box.addView(label("Relación sexual"));
         chips(box, "sx", SEX, 2, x -> x.equals(entry.optString("sx")), x -> {
             if (x.equals(entry.optString("sx"))) entry.remove("sx");
@@ -1431,7 +1644,16 @@ public class MainActivity extends Activity {
                     if (line.length() > 0) line.append("; ");
                     for (int i = 0; i < sy.length(); i++) line.append(i > 0 ? ", " : "").append(sy.optString(i));
                 }
-                if (o.has("m")) line.append(line.length() > 0 ? "; " : "").append("ánimo ").append(o.optString("m").toLowerCase());
+                JSONArray ms = moods(o);
+                if (ms.length() > 0) {
+                    line.append(line.length() > 0 ? "; " : "").append("ánimo ");
+                    for (int i = 0; i < ms.length(); i++) {
+                        JSONObject it = ms.optJSONObject(i);
+                        if (i > 0) line.append(", ");
+                        if (!it.optString("h").isEmpty()) line.append(it.optString("h")).append(" ");
+                        line.append(it.optString("m").toLowerCase());
+                    }
+                }
                 if (o.has("sx")) line.append(line.length() > 0 ? "; " : "").append("relación ").append(o.optString("sx").toLowerCase());
                 t.append("- ").append(Cycles.fmtY(LocalDate.parse(k))).append(": ").append(line).append("\n");
             }

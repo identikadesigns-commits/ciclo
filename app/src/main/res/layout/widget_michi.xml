@@ -6,7 +6,7 @@
     <FrameLayout android:id="@+id/ringbox" android:layout_width="96dp" android:layout_height="96dp">
         <ImageView android:id="@+id/ring" android:layout_width="match_parent" android:layout_height="match_parent"
             android:scaleType="fitCenter" />
-            <ViewFlipper android:id="@+id/flip" android:layout_width="56dp" android:layout_height="60dp"
+            <ViewFlipper android:id="@+id/flip" android:layout_width="68dp" android:layout_height="68dp"
                 android:layout_gravity="center" android:autoStart="true" android:flipInterval="900">
                 <ImageView android:id="@+id/m0" android:layout_width="match_parent" android:layout_height="match_parent" />
                 <ImageView android:id="@+id/m1" android:layout_width="match_parent" android:layout_height="match_parent" />

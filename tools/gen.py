@@ -110,7 +110,7 @@ for name, t in THEMES.items():
     # Orden de lectura: número grande (1) → qué significa (2) → frase de la mascota (3) → botón (4).
     if t["m"]:
         center = f'''
-            <ViewFlipper android:id="@+id/flip" android:layout_width="56dp" android:layout_height="60dp"
+            <ViewFlipper android:id="@+id/flip" android:layout_width="68dp" android:layout_height="68dp"
                 android:layout_gravity="center" android:autoStart="true" android:flipInterval="900">
                 <ImageView android:id="@+id/m0" android:layout_width="match_parent" android:layout_height="match_parent" />
                 <ImageView android:id="@+id/m1" android:layout_width="match_parent" android:layout_height="match_parent" />
@@ -148,4 +148,35 @@ for name, t in THEMES.items():
 </LinearLayout>
 '''
     open(os.path.join(RES, "layout", f"widget_{name}.xml"), "w", encoding="utf-8").write(layout)
+# ---- Noche (22–7 h): cielo azul noche con luna y estrellas de pixel detrás del widget
+import random as _r
+_r.seed(7)  # estrellas fijas: el mismo cielo en cada compilación
+stars = []
+VW, VH = 250, 110
+for i in range(26):
+    x, y = _r.randint(4, VW - 6), _r.randint(4, VH - 6)
+    if 196 < x < 236 and 8 < y < 40:
+        continue  # deja sitio a la luna
+    big = _r.random() < 0.3
+    col = "#FFF4C2" if _r.random() < 0.6 else "#FFFFFF"
+    a = "0.9" if big else "0.55"
+    if big:  # estrella en cruz de 3×3
+        d = f"M{x},{y - 1}h1v3h-1z M{x - 1},{y}h3v1h-3z"
+    else:
+        d = f"M{x},{y}h1v1h-1z"
+    stars.append(f'    <path android:fillColor="{col}" android:fillAlpha="{a}" android:pathData="{d}" />')
+night = f"""<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="{VW}dp" android:height="{VH}dp" android:viewportWidth="{VW}" android:viewportHeight="{VH}">
+    <path android:fillColor="#FFE9A8" android:pathData="M222,24m-11,0a11,11 0,1 1,22 0a11,11 0,1 1,-22 0" />
+    <path android:fillColor="#1E1A45" android:pathData="M228,19m-10,0a10,10 0,1 1,20 0a10,10 0,1 1,-20 0" />
+{chr(10).join(stars)}
+</vector>
+"""
+d = os.path.join(RES, "drawable")
+open(os.path.join(d, "stars_night.xml"), "w", encoding="utf-8").write(night)
+open(os.path.join(d, "wbg_night.xml"), "w").write(
+    f'<layer-list {NS}>\n  <item><shape android:shape="rectangle"><solid android:color="#1E1A45" /><corners android:radius="26dp" /></shape></item>\n'
+    f'  <item android:drawable="@drawable/stars_night" />\n</layer-list>\n')
+open(os.path.join(d, "wbubble_night.xml"), "w").write(
+    f'<shape {NS} android:shape="rectangle"><solid android:color="#332E6E" /><corners android:radius="12dp" /></shape>\n')
 print("ok")

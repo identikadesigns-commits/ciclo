@@ -140,6 +140,64 @@ public class Fertility {
         }
     }
 
+    /** Una etapa del ciclo actual, de a a b (ambos incluidos). */
+    public static final class Seg {
+        public final String phase;
+        public final LocalDate a, b;
+
+        Seg(String phase, LocalDate a, LocalDate b) {
+            this.phase = phase;
+            this.a = a;
+            this.b = b;
+        }
+
+        public boolean has(LocalDate d) {
+            return !d.isBefore(a) && !d.isAfter(b);
+        }
+    }
+
+    /** Nombre corto de cada etapa, para la línea del ciclo. */
+    public static String name(String phase) {
+        switch (phase) {
+            case MENSTRUAL: return "Regla";
+            case FOLICULAR: return "Folicular";
+            case FERTIL: return "Fértil";
+            case OVULACION: return "Ovulación";
+            case LUTEA: return "Lútea";
+            default: return "";
+        }
+    }
+
+    /**
+     * Las etapas del ciclo actual en orden, sin huecos ni solapes: regla → folicular → fértil → ovulación
+     * → (fértil) → lútea hasta el final del ciclo promedio. Vacío si aún no hay estimación.
+     */
+    public List<Seg> segments() {
+        List<Seg> l = new java.util.ArrayList<>();
+        if (!hasEstimate()) return l;
+        LocalDate s = cy.last.start;
+        LocalDate mEnd = cy.last.end != null ? cy.last.end
+                : s.plusDays(Math.round(Math.max(cy.avgDuration(), 5)) - 1);
+        if (cy.ongoing && today.isAfter(mEnd)) mEnd = today;
+        LocalDate cycleEnd = s.plusDays(Math.round(cy.avg) - 1);
+        if (!cycleEnd.isAfter(fertEnd)) cycleEnd = fertEnd.plusDays(1);
+        add(l, MENSTRUAL, s, mEnd);
+        add(l, FOLICULAR, mEnd.plusDays(1), fertStart.minusDays(1));
+        add(l, FERTIL, fertStart, ovStart.minusDays(1));
+        add(l, OVULACION, ovStart, ovEnd);
+        add(l, FERTIL, ovEnd.plusDays(1), fertEnd);
+        add(l, LUTEA, fertEnd.plusDays(1), cycleEnd);
+        return l;
+    }
+
+    private static void add(List<Seg> l, String phase, LocalDate a, LocalDate b) {
+        if (!l.isEmpty()) {
+            LocalDate after = l.get(l.size() - 1).b.plusDays(1);
+            if (a.isBefore(after)) a = after;
+        }
+        if (!b.isBefore(a)) l.add(new Seg(phase, a, b));
+    }
+
     private static LocalDate max(LocalDate a, LocalDate b) {
         return a.isAfter(b) ? a : b;
     }

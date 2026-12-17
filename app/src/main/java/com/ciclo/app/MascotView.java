@@ -5,13 +5,15 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.view.View;
 
-/** Dibuja la mascota en pixel art desde Sprites, con expresión y parpadeo. */
+/** Dibuja la mascota en pixel art desde Sprites, con expresión, parpadeo y (opcional) su rutina del momento. */
 class MascotView extends View {
 
     private final Paint paint = new Paint();
     private String key;
     private String mood = "feliz";
     private boolean blink;
+    private Routine routine;
+    private int frame;
 
     MascotView(Context c, String key) {
         super(c);
@@ -32,8 +34,30 @@ class MascotView extends View {
         }
     }
 
+    /** Con rutina se dibuja en el lienzo de 16×16 con su accesorio; sin ella, solo la mascota (12 de ancho). */
+    void setRoutine(Routine r) {
+        routine = r;
+        invalidate();
+    }
+
+    Routine routine() {
+        return routine;
+    }
+
+    void nextFrame() {
+        frame ^= 1;
+        invalidate();
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
+        if (routine != null) {
+            float cell = Math.min(getWidth(), getHeight()) / (float) MascotArt.N;
+            float ox = (getWidth() - cell * MascotArt.N) / 2f;
+            float oy = getHeight() - cell * MascotArt.N;
+            MascotArt.draw(canvas, ox, oy, cell, key, mood, blink, routine, frame, paint);
+            return;
+        }
         String[] g = Sprites.grid(key, mood, blink);
         if (g == null) return;
         float cell = Math.min(getWidth() / 12f, getHeight() / 12f);
