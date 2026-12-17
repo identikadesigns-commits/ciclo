@@ -66,6 +66,7 @@ public class MainActivity extends Activity {
     private String lastChip;
     private Updater.Release update;
     private int downloading = -1;
+    private boolean showingCrash;
     private boolean authSignup = true;
     private String authEmail = "";
     private final Runnable hideBubble = () -> {
@@ -86,6 +87,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        String crash = CicloApp.takeCrash(this);
+        if (crash != null) {
+            showCrash(crash);
+            return;
+        }
         store = new Store(this);
         sel = LocalDate.now();
         getWindow().getDecorView().setSystemUiVisibility(
@@ -109,6 +115,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (showingCrash) return;
         if (sel.isAfter(LocalDate.now())) sel = LocalDate.now();
         render();
         handler.removeCallbacks(blinker);
@@ -134,6 +141,59 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         handler.removeCallbacksAndMessages(null);
+    }
+
+    /** Pantalla simple (sin temas ni mascota) que muestra el error de la última vez para poder enviarlo. */
+    private void showCrash(String crash) {
+        showingCrash = true;
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(pad, pad * 2, pad, pad);
+        TextView title = new TextView(this);
+        title.setText("Ciclo se cerró la última vez");
+        title.setTextSize(22);
+        title.setTextColor(0xFF2A1F2B);
+        box.addView(title);
+        TextView msg = new TextView(this);
+        msg.setText("Toca «Copiar error» y envíaselo a quien te pasó la app. No incluye tus datos.");
+        msg.setTextSize(15);
+        msg.setTextColor(0xFF5A4A55);
+        msg.setPadding(0, pad / 2, 0, pad / 2);
+        box.addView(msg);
+        android.widget.Button copy = new android.widget.Button(this);
+        copy.setText("Copiar error");
+        copy.setOnClickListener(v -> {
+            android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("Error de Ciclo", crash));
+            Toast.makeText(this, "Copiado", Toast.LENGTH_SHORT).show();
+        });
+        box.addView(copy);
+        android.widget.Button share = new android.widget.Button(this);
+        share.setText("Compartir error");
+        share.setOnClickListener(v -> {
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("text/plain");
+            i.putExtra(Intent.EXTRA_TEXT, crash);
+            startActivity(Intent.createChooser(i, "Enviar error"));
+        });
+        box.addView(share);
+        android.widget.Button again = new android.widget.Button(this);
+        again.setText("Volver a intentar");
+        again.setOnClickListener(v -> recreate());
+        box.addView(again);
+        TextView trace = new TextView(this);
+        trace.setText(crash);
+        trace.setTextSize(11);
+        trace.setTextIsSelectable(true);
+        trace.setTypeface(Typeface.MONOSPACE);
+        trace.setTextColor(0xFF333333);
+        trace.setPadding(0, pad, 0, 0);
+        box.addView(trace);
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(0xFFFFFFFF);
+        sv.addView(box);
+        setContentView(sv);
     }
 
     /** Respeta "quitar animaciones" del sistema. */
