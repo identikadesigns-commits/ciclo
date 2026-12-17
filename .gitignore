@@ -1,0 +1,12 @@
+# Nunca subir la firma ni su contraseña
+firma/
+*.jks
+*.keystore
+keystore.properties
+# Compilación y herramientas locales
+.sdk/
+.gradle/
+build/
+app/build/
+local.properties
+*.apk

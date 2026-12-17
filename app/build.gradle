@@ -1,0 +1,49 @@
+plugins { id 'com.android.application' }
+
+def vp = new Properties()
+vp.load(rootProject.file('version.properties').newInputStream())
+def fb = new Properties()
+fb.load(rootProject.file('firebase.properties').newInputStream())
+def ksf = rootProject.file('firma/keystore.properties')
+def ks = new Properties()
+if (ksf.exists()) ks.load(ksf.newInputStream())
+
+android {
+    namespace 'com.ciclo.app'
+    compileSdk 34
+    buildFeatures { buildConfig true }
+    defaultConfig {
+        applicationId 'com.ciclo.app'
+        minSdk 26
+        targetSdk 34
+        versionCode vp.versionCode as int
+        versionName vp.versionName
+        buildConfigField 'String', 'UPDATE_REPO', "\"${vp.repo}\""
+        buildConfigField 'String', 'FB_API_KEY', "\"${fb.apiKey}\""
+        buildConfigField 'String', 'FB_PROJECT', "\"${fb.projectId}\""
+    }
+    signingConfigs {
+        release {
+            if (ksf.exists()) {
+                storeFile rootProject.file('firma/ciclo-release.jks')
+                storePassword ks.storePassword
+                keyAlias ks.keyAlias
+                keyPassword ks.keyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
