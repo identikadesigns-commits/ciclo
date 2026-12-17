@@ -27,7 +27,7 @@ $oldText = Get-Content version.properties -Raw
 $code = [int]$p.versionCode + 1
 $parts = $p.versionName.Split('.')
 $name = "$($parts[0]).$([int]$parts[1] + 1)"
-Set-Content version.properties "versionCode=$code`nversionName=$name`nrepo=$repo" -Encoding ascii -NoNewline
+try { Set-Content version.properties "versionCode=$code`nversionName=$name`nrepo=$repo" -Encoding ascii -NoNewline -ErrorAction Stop } catch { Fallo "No se pudo escribir version.properties (¿otro programa lo tiene abierto?). No se publicó nada." }
 Write-Host "Publicando Ciclo $name (v$code) en $repo..." -ForegroundColor Cyan
 
 # Compilar
