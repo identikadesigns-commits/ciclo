@@ -44,13 +44,13 @@ final class Themes {
                     0xFFF6F1EC, 0xFFFFFFFF, 0xFF2B2024, 0xFF7F6F73, 0xFFE8DFD8, 0xFFB5485A, 0xFFF7E3E6, 0xFFFFFFFF,
                     FELIZ, MIMOS, SORPRESA),
             new Theme("Fresita", "FRESITA", "fresita", R.layout.widget_fresita,
-                    0xFFFFF3F6, 0xFFFFFFFF, 0xFF5A1F33, 0xFF9A5A6E, 0xFFFAD3DD, 0xFFE5487A, 0xFFFFE3EA, 0xFFFFFFFF,
+                    0xFFFFF3F6, 0xFFFFFFFF, 0xFF5A1F33, 0xFF9A5A6E, 0xFFFAD3DD, 0xFFE02762, 0xFFFFE3EA, 0xFFFFFFFF,
                     FELIZ, MIMOS, SORPRESA),
             new Theme("Lunita", "LUNITA", "lunita", R.layout.widget_lunita,
                     0xFFF3F0FF, 0xFFFFFFFF, 0xFF2B2756, 0xFF6B63AE, 0xFFE1DBFA, 0xFF6C5CE0, 0xFFECE8FF, 0xFFFFFFFF,
                     FELIZ, MIMOS, SORPRESA),
             new Theme("Michi", "MICHI", "michi", R.layout.widget_michi,
-                    0xFFFFF8EE, 0xFFFFFFFF, 0xFF5B3A29, 0xFF94705A, 0xFFF3E2CB, 0xFFC46F1E, 0xFFFDEBD3, 0xFFFFFFFF,
+                    0xFFFFF8EE, 0xFFFFFFFF, 0xFF5B3A29, 0xFF94705A, 0xFFF3E2CB, 0xFFAE621B, 0xFFFDEBD3, 0xFFFFFFFF,
                     FELIZ, MIMOS, SORPRESA),
     };
 

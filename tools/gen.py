@@ -87,9 +87,9 @@ with open(os.path.join(JAVA, "Sprites.java"), "w", encoding="utf-8") as fh:
 # ---- Widget por tema
 THEMES = {
     "std": dict(bg="#2A1F2B", t="#F6EDEE", s="#CDB9BE", a="#E58A9A", oa="#2A1F2B", tr="#44364A", gh="#6A586B", m=None),
-    "fresita": dict(bg="#FFE3EA", t="#7A2440", s="#A8566F", a="#FF8FAB", oa="#5A1630", tr="#FFC9D6", gh="#F59AB2", m="fresita"),
+    "fresita": dict(bg="#FFE3EA", t="#7A2440", s="#9E5168", a="#FF8FAB", oa="#5A1630", tr="#FFC9D6", gh="#F59AB2", m="fresita"),
     "lunita": dict(bg="#2B2756", t="#F4F0FF", s="#BDB4EC", a="#B9A7FF", oa="#2B2756", tr="#423D7A", gh="#6B63AE", m="lunita"),
-    "michi": dict(bg="#FFF4E4", t="#5B3A29", s="#94705A", a="#F2A65A", oa="#4A2E1F", tr="#F6DDBD", gh="#E8BF94", m="michi"),
+    "michi": dict(bg="#FFF4E4", t="#5B3A29", s="#8A6954", a="#F2A65A", oa="#4A2E1F", tr="#F6DDBD", gh="#E8BF94", m="michi"),
 }
 NS = 'xmlns:android="http://schemas.android.com/apk/res/android"'
 for name, t in THEMES.items():
@@ -103,40 +103,47 @@ for name, t in THEMES.items():
     open(os.path.join(d, f"bar_{name}.xml"), "w").write(
         f'<layer-list {NS}>\n  <item android:id="@android:id/background"><shape><solid android:color="{t["tr"]}" /><corners android:radius="6dp" /></shape></item>\n'
         f'  <item android:id="@android:id/progress"><clip><shape><solid android:color="{t["a"]}" /><corners android:radius="6dp" /></shape></clip></item>\n</layer-list>\n')
-    flip = ""
+    open(os.path.join(d, f"wbubble_{name}.xml"), "w").write(
+        f'<shape {NS} android:shape="rectangle"><solid android:color="{t["tr"]}" /><corners android:radius="12dp" /></shape>\n')
+    # Widget (estilo «personaje protagonista»): a la izquierda el anillo del ciclo (bitmap dibujado por RingArt)
+    # con la mascota dentro; a la derecha la respuesta grande, su contexto, una frase y una sola acción.
+    # Orden de lectura: número grande (1) → qué significa (2) → frase de la mascota (3) → botón (4).
     if t["m"]:
-        flip = f'''
-        <ViewFlipper android:id="@+id/flip" android:layout_width="60dp" android:layout_height="65dp"
-            android:layout_marginStart="8dp" android:autoStart="true" android:flipInterval="900">
-            <ImageView android:id="@+id/m0" android:layout_width="60dp" android:layout_height="65dp" />
-            <ImageView android:id="@+id/m1" android:layout_width="60dp" android:layout_height="65dp" />
-        </ViewFlipper>'''
+        center = f'''
+            <ViewFlipper android:id="@+id/flip" android:layout_width="56dp" android:layout_height="60dp"
+                android:layout_gravity="center" android:autoStart="true" android:flipInterval="900">
+                <ImageView android:id="@+id/m0" android:layout_width="match_parent" android:layout_height="match_parent" />
+                <ImageView android:id="@+id/m1" android:layout_width="match_parent" android:layout_height="match_parent" />
+            </ViewFlipper>'''
+    else:
+        center = f'''
+            <TextView android:id="@+id/center" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_gravity="center" android:gravity="center" android:textSize="30sp" android:textStyle="bold"
+                android:textColor="{t["t"]}" android:includeFontPadding="false" android:lineSpacingMultiplier="0.9" />'''
     layout = f'''<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout {NS}
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:padding="16dp" android:background="@drawable/wbg_{name}">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
-            <TextView android:id="@+id/label" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textSize="11sp" android:textStyle="bold" android:letterSpacing="0.12" android:textColor="{t["a"] if name in ("std", "lunita") else t["t"]}" android:maxLines="1" />
-            <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="2dp" android:textSize="22sp" android:textStyle="bold" android:textColor="{t["t"]}"
-                android:maxLines="1" android:ellipsize="end" />
-            <TextView android:id="@+id/sub" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textSize="13sp" android:textColor="{t["s"]}" android:maxLines="2" android:ellipsize="end" />
-        </LinearLayout>{flip}
-    </LinearLayout>
-    <ProgressBar android:id="@+id/bar" style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginTop="10dp"
-        android:max="100" android:progressDrawable="@drawable/bar_{name}" />
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="12dp" android:orientation="horizontal">
-        <TextView android:id="@+id/btn_main" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp"
-            android:gravity="center" android:background="@drawable/pill_{name}" android:textColor="{t["oa"]}"
-            android:textSize="14sp" android:textStyle="bold" />
-        <TextView android:id="@+id/btn_open" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp"
-            android:layout_marginStart="8dp" android:gravity="center" android:background="@drawable/ghost_{name}"
-            android:text="Anotar" android:textColor="{t["t"]}" android:textSize="14sp" />
+    android:orientation="horizontal" android:gravity="center_vertical" android:padding="12dp"
+    android:background="@drawable/wbg_{name}">
+    <FrameLayout android:id="@+id/ringbox" android:layout_width="96dp" android:layout_height="96dp">
+        <ImageView android:id="@+id/ring" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:scaleType="fitCenter" />{center}
+    </FrameLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:layout_marginStart="12dp" android:orientation="vertical">
+        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="28sp" android:textStyle="bold" android:textColor="{t["t"]}" android:includeFontPadding="false"
+            android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/sub" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="2dp" android:textSize="13sp" android:textColor="{t["s"]}" android:maxLines="1"
+            android:ellipsize="end" />
+        <TextView android:id="@+id/bubble" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="4dp"
+            android:paddingBottom="4dp" android:background="@drawable/wbubble_{name}" android:textSize="12sp"
+            android:textColor="{t["t"]}" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/btn_main" android:layout_width="match_parent" android:layout_height="36dp"
+            android:layout_marginTop="8dp" android:gravity="center" android:background="@drawable/pill_{name}"
+            android:textColor="{t["oa"]}" android:textSize="14sp" android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>
 '''

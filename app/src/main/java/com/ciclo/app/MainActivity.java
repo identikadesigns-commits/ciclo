@@ -45,9 +45,8 @@ public class MainActivity extends Activity {
     static final String[] SYMPTOMS = {"Cólicos", "Dolor de cabeza", "Hinchazón", "Pechos sensibles",
             "Acné", "Cansancio", "Antojos", "Dolor lumbar"};
     static final String[] MOODS = {"Bien", "Con energía", "Sensible", "Irritable", "Triste", "Ansiosa"};
-    static final String[] LH = {"Negativa", "Positiva"};
     static final String[] SEX = {"Con protección", "Sin protección"};
-    static final int FERTILE = 0xFF2E9E8A;
+    static final int FERTILE = RingArt.FERTILE, FERTILE_SOFT = 0x40278474;
 
     // Colores del tema activo
     private int BG, CARD, INK, MUTED, LINE, ACCENT, ACCENT_SOFT, ON_ACCENT;
@@ -243,28 +242,38 @@ public class MainActivity extends Activity {
 
         if (update != null) updateCard();
 
-        // Estado + mascota
+        // Pantalla principal (orden de lectura):
+        // 1 ¿cuándo me viene? → titular-respuesta bajo el anillo · 2 ¿dónde estoy? → anillo + semana
+        // 3 ¿qué hago? → «Me vino hoy» + registrar cómo me siento · 4 ¿qué significa hoy? → tarjetas «Hoy».
+        // Color: acento del tema = regla (y la acción de registrarla) · verde azulado = fertilidad
+        // · borde punteado = previsto · aro de tinta = hoy.
+        Fertility fx = fertility(cy, today);
+        Summary sm = new Summary(cy);
+
         String name = store.name();
-        TextView brand = text(name.isEmpty() ? theme.label : name.toUpperCase(), 12, ACCENT, true);
-        brand.setLetterSpacing(0.12f);
+        TextView brand = text(name.isEmpty() ? theme.label : "Hola, " + name, 13, ACCENT, true);
+        if (name.isEmpty()) brand.setLetterSpacing(0.12f);
+        brand.setPadding(dp(4), 0, 0, dp(6));
         root.addView(brand);
-        LinearLayout status = card();
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setClipChildren(false);
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        texts.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-        texts.addView(text(cy.title(), 28, INK, true));
-        TextView sub = text(cy.subtitle(), 15, MUTED, false);
-        sub.setPadding(0, dp(4), 0, 0);
-        texts.addView(sub);
-        head.addView(texts);
+        root.addView(weekStrip(cy, fx, today));
+
+        LinearLayout hero = card();
+        hero.setGravity(Gravity.CENTER_HORIZONTAL);
+        hero.setClipChildren(false);
+        FrameLayout ringBox = new FrameLayout(this);
+        ringBox.setClipChildren(false);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(dp(208), dp(208));
+        rl.topMargin = dp(6);
+        ringBox.setLayoutParams(rl);
+        RingView ring = new RingView(this, cy, fx, LINE, ACCENT, INK, CARD);
+        ring.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
+        ring.setContentDescription("Anillo del ciclo. " + sm.sentence + ". " + fx.title());
+        ringBox.addView(ring);
         if (theme.mascot != null) {
             mascotBox = new FrameLayout(this);
             mascotBox.setClipChildren(false);
             mascotBox.setClipToPadding(false);
-            mascotBox.setLayoutParams(new LinearLayout.LayoutParams(dp(88), dp(92)));
+            mascotBox.setLayoutParams(new FrameLayout.LayoutParams(dp(104), dp(110), Gravity.CENTER));
             mascot = new MascotView(this, theme.mascot);
             mascot.setMood(mood);
             mascot.setContentDescription("Mascota " + theme.name + ". Tócala para que te diga algo.");
@@ -274,116 +283,85 @@ public class MainActivity extends Activity {
                 say(pick(theme.phrases(mood)));
             });
             mascotBox.addView(mascot);
-            head.addView(mascotBox);
+            ringBox.addView(mascotBox);
+        } else {
+            LinearLayout mid = new LinearLayout(this);
+            mid.setOrientation(LinearLayout.VERTICAL);
+            mid.setGravity(Gravity.CENTER);
+            mid.setLayoutParams(new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+            TextView dn = text(cy.last == null ? "–" : String.valueOf(cy.dayOfCycle), 56, INK, true);
+            dn.setGravity(Gravity.CENTER);
+            dn.setIncludeFontPadding(false);
+            mid.addView(dn);
+            if (cy.last != null) {
+                TextView dl = text("día del ciclo", 13, MUTED, false);
+                dl.setGravity(Gravity.CENTER);
+                mid.addView(dl);
+            }
+            ringBox.addView(mid);
         }
-        status.setClipChildren(false);
-        status.addView(head);
+        hero.addView(ringBox);
         if (theme.mascot != null) {
             bubble = text("", 14, INK, false);
             bubble.setPadding(dp(14), dp(10), dp(14), dp(10));
             bubble.setBackground(round(ACCENT_SOFT, dp(16), 0));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.topMargin = dp(10);
-            bubble.setLayoutParams(lp);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
+            blp.topMargin = dp(8);
+            bubble.setLayoutParams(blp);
             bubble.setVisibility(View.GONE);
-            status.addView(bubble);
+            hero.addView(bubble);
         }
-        status.addView(bar(cy.progress()));
+        TextView headline = text(sm.sentence, 28, INK, true);
+        headline.setGravity(Gravity.CENTER);
+        headline.setPadding(0, dp(12), 0, 0);
+        hero.addView(headline);
+        TextView detail = text(sm.detail, 15, MUTED, false);
+        detail.setGravity(Gravity.CENTER);
+        detail.setPadding(dp(8), dp(4), dp(8), dp(6));
+        hero.addView(detail);
 
-        // Acciones
         boolean doneToday = !cy.ongoing && cy.last != null && today.equals(cy.last.end);
         if (!doneToday) {
-            status.addView(button(cy.ongoing ? "Terminó hoy" : "Me vino hoy", true, v -> {
+            hero.addView(button(cy.ongoing ? "Terminó hoy" : "Me vino hoy", true, v -> {
                 boolean ok = cy.ongoing ? store.endPeriod(today) : store.startPeriod(today);
                 if (!ok) toast("Hoy ya está dentro de un periodo registrado");
                 else celebrate = true;
                 changed();
             }));
         }
-        status.addView(button(cy.ongoing ? "Terminó otro día…" : "Me vino otro día…", false, v -> {
-            if (cy.ongoing) {
-                pickDate("¿Cuándo terminó?", today, cy.last.start, today, d -> {
-                    if (store.endPeriod(d)) celebrate = true;
-                    changed();
-                });
-            } else {
-                LocalDate min = cy.last == null ? today.minusYears(1) : cy.last.end.plusDays(1);
-                if (min.isAfter(today)) {
-                    toast("El último periodo terminó hoy");
-                    return;
-                }
-                pickDate("¿Cuándo empezó?", today, min, today, d -> {
-                    if (!store.startPeriod(d)) toast("Esa fecha se solapa con otro periodo");
-                    else celebrate = true;
-                    changed();
-                });
-            }
-        }));
+        LinearLayout acts = new LinearLayout(this);
+        TextView other = button(cy.ongoing ? "Terminó otro día" : "Fue otro día", false, v -> otherDay(cy, today));
+        TextView feel = button("Anotar síntomas", false, v -> {
+            sel = today;
+            openLog();
+        });
+        for (TextView b : new TextView[]{other, feel}) {
+            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(0, -2, 1);
+            alp.topMargin = dp(10);
+            alp.leftMargin = b == feel ? dp(8) : 0;
+            b.setLayoutParams(alp);
+            b.setTextSize(15);
+            acts.addView(b);
+        }
+        hero.addView(acts);
         if (store.canUndoToday()) {
-            status.addView(button("Deshacer lo de hoy", false, v -> {
+            TextView undo = text("Deshacer lo de hoy", 14, MUTED, false);
+            undo.setGravity(Gravity.CENTER);
+            undo.setMinHeight(dp(44));
+            undo.setPadding(0, dp(12), 0, 0);
+            undo.setOnClickListener(v -> {
                 store.undoToday();
                 changed();
-            }));
+            });
+            hero.addView(undo);
         }
 
-        fertilityCard(cy, today);
+        section("Hoy");
+        root.addView(insights(cy, fx, today));
+        phaseCard(fx);
 
-        // Registro del día
-        section("Registro del día");
-        LinearLayout log = card();
-        log.addView(dateNav(today));
-        JSONObject entry = store.log(sel);
-
-        log.addView(label("Flujo"));
-        chips(log, "f", FLOWS, 2, f -> f.equals(entry.optString("f")), f -> {
-            if (f.equals(entry.optString("f"))) entry.remove("f");
-            else put(entry, "f", f);
-            saveEntry(entry);
-        });
-
-        log.addView(label("Síntomas"));
-        JSONArray sy = entry.optJSONArray("sy");
-        chips(log, "sy", SYMPTOMS, 2, s -> contains(sy, s), s -> {
-            JSONArray next = new JSONArray();
-            boolean had = false;
-            if (sy != null) {
-                for (int i = 0; i < sy.length(); i++) {
-                    String x = sy.optString(i);
-                    if (x.equals(s)) had = true;
-                    else next.put(x);
-                }
-            }
-            if (!had) next.put(s);
-            if (next.length() == 0) entry.remove("sy");
-            else put(entry, "sy", next);
-            saveEntry(entry);
-        });
-
-        log.addView(label("Ánimo"));
-        chips(log, "m", MOODS, 3, m -> m.equals(entry.optString("m")), m -> {
-            if (m.equals(entry.optString("m"))) entry.remove("m");
-            else put(entry, "m", m);
-            saveEntry(entry);
-        });
-
-        log.addView(label("Prueba de ovulación"));
-        chips(log, "lh", LH, 2, x -> x.equals(entry.optString("lh")), x -> {
-            if (x.equals(entry.optString("lh"))) entry.remove("lh");
-            else put(entry, "lh", x);
-            saveEntry(entry);
-        });
-        TextView lhHint = text("Se venden en farmacias. Un positivo indica que ovularás en unas 24–36 horas "
-                + "y hace que las estimaciones sean mucho más precisas.", 13, MUTED, false);
-        lhHint.setPadding(dp(4), dp(4), dp(4), 0);
-        log.addView(lhHint);
-
-        log.addView(label("Relación sexual"));
-        chips(log, "sx", SEX, 2, x -> x.equals(entry.optString("sx")), x -> {
-            if (x.equals(entry.optString("sx"))) entry.remove("sx");
-            else put(entry, "sx", x);
-            saveEntry(entry);
-        });
-        lastChip = null;
+        section("Calendario");
+        calendarCard(cy, fx, today);
 
         // Números
         section("Tus números");
@@ -527,6 +505,7 @@ public class MainActivity extends Activity {
                 say(pick(theme.phrases(mood)));
             });
         }
+        if (sheetBox != null) fillSheet();
     }
 
     // ------------------------------------------------------------------ cuentas
@@ -958,71 +937,193 @@ public class MainActivity extends Activity {
         return row;
     }
 
-    // ------------------------------------------------------------------ fertilidad (solo informativa)
+    // ------------------------------------------------------------------ inicio: semana, «Hoy», calendario
 
     private Fertility fertility(Cycles cy, LocalDate today) {
-        java.util.List<LocalDate> lh = new java.util.ArrayList<>(), rel = new java.util.ArrayList<>(),
-                unp = new java.util.ArrayList<>();
+        java.util.List<LocalDate> rel = new java.util.ArrayList<>(), unp = new java.util.ArrayList<>();
         JSONObject all = store.allLogs();
         for (Iterator<String> it = all.keys(); it.hasNext(); ) {
             String k = it.next();
             JSONObject o = all.optJSONObject(k);
-            if (o == null) continue;
-            LocalDate d;
+            if (o == null || !o.has("sx")) continue;
             try {
-                d = LocalDate.parse(k);
-            } catch (Exception e) {
-                continue;
+                LocalDate d = LocalDate.parse(k);
+                rel.add(d);
+                if ("Sin protección".equals(o.optString("sx"))) unp.add(d);
+            } catch (Exception ignored) {
             }
-            if ("Positiva".equals(o.optString("lh"))) lh.add(d);
-            if (o.has("sx")) rel.add(d);
-            if ("Sin protección".equals(o.optString("sx"))) unp.add(d);
         }
-        return new Fertility(cy, lh, rel, unp, today);
+        return new Fertility(cy, rel, unp, today);
     }
 
-    private void fertilityCard(Cycles cy, LocalDate today) {
-        Fertility fx = fertility(cy, today);
-        section("Tu ciclo hoy");
+    private void otherDay(Cycles cy, LocalDate today) {
+        if (cy.ongoing) {
+            pickDate("¿Cuándo terminó?", today, cy.last.start, today, d -> {
+                if (store.endPeriod(d)) celebrate = true;
+                changed();
+            });
+            return;
+        }
+        LocalDate min = cy.last == null ? today.minusYears(1) : cy.last.end.plusDays(1);
+        if (min.isAfter(today)) {
+            toast("El último periodo terminó hoy");
+            return;
+        }
+        pickDate("¿Cuándo empezó?", today, min, today, d -> {
+            if (!store.startPeriod(d)) toast("Esa fecha se solapa con otro periodo");
+            else celebrate = true;
+            changed();
+        });
+    }
+
+    /** Qué es un día para el calendario: "regla" (registrada), "regla?" (prevista), "ovulacion", "fertil" o "". */
+    private static String calKind(Cycles cy, Fertility fx, LocalDate d, LocalDate today) {
+        for (Store.Period p : cy.periods) {
+            LocalDate end = p.end != null ? p.end : today;
+            if (!d.isBefore(p.start) && !d.isAfter(end)) return "regla";
+        }
+        String k = fx.kind(d);
+        if ("regla".equals(k)) return d.isAfter(today) ? "regla?" : "";
+        return k;
+    }
+
+    /** Número de día en círculo, con el mismo código en la semana y en el calendario. */
+    private TextView dayCircle(LocalDate d, String kind, boolean isToday, int size) {
+        int fg = INK;
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(0x00000000);
+        switch (kind) {
+            case "regla":
+                bg.setColor(ACCENT);
+                fg = ON_ACCENT;
+                break;
+            case "regla?":
+                bg.setStroke(dp(2), ACCENT, dp(3), dp(2));
+                break;
+            case "ovulacion":
+                bg.setColor(FERTILE);
+                fg = 0xFFFFFFFF;
+                break;
+            case "fertil":
+                bg.setColor(FERTILE_SOFT);
+                bg.setStroke(Math.max(1, dp(1)), FERTILE);
+                break;
+        }
+        if (isToday && kind.isEmpty()) bg.setStroke(dp(2), INK);
+        TextView n = text(String.valueOf(d.getDayOfMonth()), 14, fg, isToday || !kind.isEmpty());
+        n.setGravity(Gravity.CENTER);
+        n.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(size), dp(size));
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        n.setLayoutParams(lp);
+        String what = kind.equals("regla") ? ", regla" : kind.equals("regla?") ? ", regla prevista"
+                : kind.equals("ovulacion") ? ", ovulación probable" : kind.equals("fertil") ? ", día fértil" : "";
+        n.setContentDescription((isToday ? "Hoy, " : "") + Cycles.fmt(d) + what);
+        return n;
+    }
+
+    private static final String[] WD = {"L", "M", "X", "J", "V", "S", "D"};
+
+    /** La semana actual, de lunes a domingo; tocar un día pasado abre su registro. */
+    private View weekStrip(Cycles cy, Fertility fx, LocalDate today) {
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(0, dp(2), 0, dp(4));
+        LocalDate monday = today.minusDays(today.getDayOfWeek().getValue() - 1);
+        for (int i = 0; i < 7; i++) {
+            LocalDate d = monday.plusDays(i);
+            boolean isToday = d.equals(today);
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setGravity(Gravity.CENTER_HORIZONTAL);
+            cell.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+            TextView w = text(isToday ? "HOY" : WD[i], 11, isToday ? ACCENT : MUTED, isToday);
+            w.setGravity(Gravity.CENTER);
+            w.setPadding(0, 0, 0, dp(4));
+            cell.addView(w);
+            cell.addView(dayCircle(d, calKind(cy, fx, d, today), isToday, 38));
+            if (!d.isAfter(today)) {
+                cell.setOnClickListener(v -> {
+                    sel = d;
+                    openLog();
+                });
+            }
+            row.addView(cell);
+        }
+        return row;
+    }
+
+    /** Tarjetas «Hoy», deslizables: día del ciclo · embarazo · próxima regla · ventana fértil. */
+    private View insights(Cycles cy, Fertility fx, LocalDate today) {
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(0, dp(10), dp(20), 0);
+        hs.addView(row);
+        String level = fx.chance(today);
+        row.addView(insight("Día del ciclo", cy.last == null ? "–" : String.valueOf(cy.dayOfCycle),
+                fx.phase.equals(Fertility.SIN_DATOS) ? "" : fx.title().toLowerCase(), 0));
+        if (Fertility.RETRASO.equals(fx.phase)) {
+            // Con retraso, «Baja» se leería como «no estás embarazada»: no se muestra ningún nivel.
+            row.addView(insight("Embarazo", "?", "con retraso, una prueba sale de dudas", 0));
+        } else {
+            row.addView(insight("Embarazo hoy", level == null ? "–" : level, "probabilidad de quedar hoy",
+                    "Alta".equals(level) || "Media".equals(level) ? FERTILE_SOFT : 0));
+        }
+        if (cy.hasRange()) {
+            row.addView(insight("Próxima regla", Cycles.fmt(cy.winStart), "hasta el " + Cycles.fmt(cy.winEnd), 0));
+        }
+        if (fx.hasEstimate()) {
+            row.addView(insight("Días fértiles", range(fx.fertStart, fx.fertEnd),
+                    (fx.lowConfidence() ? "ovulación posible " : "ovulación ") + range(fx.ovStart, fx.ovEnd), 0));
+        }
+        return hs;
+    }
+
+    private View insight(String k, String v, String sub, int tint) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(14), dp(12), dp(14), dp(12));
+        c.setBackground(round(tint != 0 ? blend(CARD, tint) : CARD, dp(20), LINE));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(146), -1);
+        lp.rightMargin = dp(10);
+        c.setLayoutParams(lp);
+        c.addView(text(k, 13, MUTED, true));
+        TextView big = text(v, 24, INK, true);
+        big.setPadding(0, dp(6), 0, dp(2));
+        big.setMaxLines(1);
+        big.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        c.addView(big);
+        if (!sub.isEmpty()) c.addView(text(sub, 13, MUTED, false));
+        return c;
+    }
+
+    /** Mezcla un color semitransparente sobre un fondo opaco (para tarjetas teñidas). */
+    private static int blend(int base, int over) {
+        float a = ((over >>> 24) & 0xFF) / 255f;
+        int r = Math.round(((over >> 16) & 0xFF) * a + ((base >> 16) & 0xFF) * (1 - a));
+        int g = Math.round(((over >> 8) & 0xFF) * a + ((base >> 8) & 0xFF) * (1 - a));
+        int b = Math.round((over & 0xFF) * a + (base & 0xFF) * (1 - a));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    private void phaseCard(Fertility fx) {
         LinearLayout c = card();
-        c.addView(text(fx.title(), 20, INK, true));
+        c.addView(text(fx.title(), 18, INK, true));
         TextView ex = text(fx.explain(), 15, MUTED, false);
         ex.setPadding(0, dp(6), 0, 0);
         c.addView(ex);
-
-        if (fx.hasEstimate()) {
-            String level = fx.chance(today);
-            LinearLayout pill = new LinearLayout(this);
-            pill.setGravity(Gravity.CENTER_VERTICAL);
-            pill.setPadding(dp(14), dp(10), dp(14), dp(10));
-            pill.setBackground(round(ACCENT_SOFT, dp(14), 0));
-            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, -2);
-            plp.topMargin = dp(14);
-            pill.setLayoutParams(plp);
-            TextView pk = text("Probabilidad de embarazo hoy", 14, INK, false);
-            pk.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-            pill.addView(pk);
-            pill.addView(text(level, 16, "Alta".equals(level) ? FERTILE : INK, true));
-            c.addView(pill);
-
-            c.addView(statRow("Ventana fértil", range(fx.fertStart, fx.fertEnd)));
-            c.addView(statRow(fx.lowConfidence() ? "Ovulación posible" : "Ovulación probable", range(fx.ovStart, fx.ovEnd)));
-            if (fx.lh != null) c.addView(statRow("Próxima regla", range(fx.nextStart, fx.nextEnd)));
-            c.addView(dayStrip(fx, today));
-        }
-
         String note = null;
         if (fx.suggestTest()) {
             note = "Si tuviste relaciones, una prueba de embarazo de farmacia sale de dudas: es fiable desde el primer "
                     + "día de retraso. Si los retrasos se repiten, coméntalo con tu ginecóloga.";
         } else if (fx.unprotectedInWindow && !Fertility.MENSTRUAL.equals(fx.phase)) {
-            note = "Registraste una relación sin protección en tus días fértiles estimados. "
+            note = "Anotaste una relación sin protección en tus días fértiles estimados. "
                     + "Si la regla se retrasa, una prueba de embarazo sale de dudas.";
-        } else if (fx.lh != null) {
-            note = "Calculado con tu prueba de ovulación positiva del " + Cycles.fmt(fx.lh) + ".";
         } else if (fx.hasEstimate() && fx.lowConfidence()) {
-            note = "Tus ciclos varían mucho, así que la ventana es amplia. Una prueba de ovulación positiva "
-                    + "la afina: regístrala abajo, en el registro del día.";
+            note = "Tus ciclos varían bastante, así que los días fértiles son una franja amplia. "
+                    + "Cuantos más ciclos registres, más afinada será.";
         }
         if (note != null) {
             TextView n = text(note, 14, INK, false);
@@ -1033,9 +1134,105 @@ public class MainActivity extends Activity {
             n.setLayoutParams(lp);
             c.addView(n);
         }
-        TextView foot = text("Estimación orientativa. No sirve como método anticonceptivo.", 12, MUTED, false);
-        foot.setPadding(dp(2), dp(12), 0, 0);
-        c.addView(foot);
+        if (fx.hasEstimate()) {
+            TextView foot = text("Estimación orientativa. No sirve como método anticonceptivo.", 12, MUTED, false);
+            foot.setPadding(dp(2), dp(12), 0, 0);
+            c.addView(foot);
+        }
+    }
+
+    private java.time.YearMonth calMonth;
+
+    private void calendarCard(Cycles cy, Fertility fx, LocalDate today) {
+        if (calMonth == null) calMonth = java.time.YearMonth.from(today);
+        LinearLayout c = card();
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView prev = text("‹", 26, INK, false);
+        prev.setPadding(dp(8), 0, dp(16), 0);
+        prev.setMinHeight(dp(44));
+        prev.setGravity(Gravity.CENTER);
+        prev.setContentDescription("Mes anterior");
+        prev.setOnClickListener(v -> {
+            calMonth = calMonth.minusMonths(1);
+            keepScroll();
+        });
+        String[] months = {"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+                "septiembre", "octubre", "noviembre", "diciembre"};
+        TextView title = text(months[calMonth.getMonthValue() - 1] + " " + calMonth.getYear(), 17, INK, true);
+        title.setGravity(Gravity.CENTER);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        TextView next = text("›", 26, INK, false);
+        next.setPadding(dp(16), 0, dp(8), 0);
+        next.setMinHeight(dp(44));
+        next.setGravity(Gravity.CENTER);
+        next.setContentDescription("Mes siguiente");
+        next.setOnClickListener(v -> {
+            calMonth = calMonth.plusMonths(1);
+            keepScroll();
+        });
+        head.addView(prev);
+        head.addView(title);
+        head.addView(next);
+        c.addView(head);
+
+        LinearLayout wd = new LinearLayout(this);
+        wd.setPadding(0, dp(6), 0, dp(4));
+        for (String s : WD) {
+            TextView t = text(s, 12, MUTED, false);
+            t.setGravity(Gravity.CENTER);
+            t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+            wd.addView(t);
+        }
+        c.addView(wd);
+
+        LocalDate first = calMonth.atDay(1);
+        int lead = first.getDayOfWeek().getValue() - 1;
+        int days = calMonth.lengthOfMonth();
+        for (int cell = 0; cell < lead + days; cell += 7) {
+            LinearLayout row = new LinearLayout(this);
+            for (int i = 0; i < 7; i++) {
+                int n = cell + i - lead + 1;
+                LinearLayout slot = new LinearLayout(this);
+                slot.setGravity(Gravity.CENTER);
+                slot.setPadding(0, dp(3), 0, dp(3));
+                slot.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+                if (n >= 1 && n <= days) {
+                    LocalDate d = calMonth.atDay(n);
+                    slot.addView(dayCircle(d, calKind(cy, fx, d, today), d.equals(today), 36));
+                    if (!d.isAfter(today)) {
+                        slot.setOnClickListener(v -> {
+                            sel = d;
+                            openLog();
+                        });
+                    }
+                }
+                row.addView(slot);
+            }
+            c.addView(row);
+        }
+
+        LinearLayout legend = new LinearLayout(this);
+        legend.setGravity(Gravity.CENTER_VERTICAL);
+        legend.setPadding(dp(4), dp(10), 0, 0);
+        legend.addView(legendDot(ACCENT, false));
+        legend.addView(legendText("Regla"));
+        legend.addView(legendDot(ACCENT, true));
+        legend.addView(legendText("Prevista"));
+        legend.addView(legendDot(FERTILE_SOFT, false));
+        legend.addView(legendText("Fértil"));
+        legend.addView(legendDot(FERTILE, false));
+        legend.addView(legendText("Ovulación"));
+        c.addView(legend);
+        TextView hint = text("Toca un día para anotar cómo te sentiste.", 12, MUTED, false);
+        hint.setPadding(dp(4), dp(8), 0, 0);
+        c.addView(hint);
+    }
+
+    private void keepScroll() {
+        int y = scroll.getScrollY();
+        render();
+        scroll.post(() -> scroll.scrollTo(0, y));
     }
 
     private static String range(LocalDate a, LocalDate b) {
@@ -1044,93 +1241,148 @@ public class MainActivity extends Activity {
         return Cycles.fmt(a) + " – " + Cycles.fmt(b);
     }
 
-    /** Los próximos 14 días: regla, regla prevista, días fértiles y ovulación. */
-    private View dayStrip(Fertility fx, LocalDate today) {
-        String[] wd = {"L", "M", "X", "J", "V", "S", "D"};
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(0, dp(12), 0, 0);
-        for (int r = 0; r < 2; r++) {
-            LinearLayout row = new LinearLayout(this);
-            for (int i = 0; i < 7; i++) {
-                LocalDate d = today.plusDays(r * 7 + i);
-                String k = fx.kind(d);
-                LinearLayout cell = new LinearLayout(this);
-                cell.setOrientation(LinearLayout.VERTICAL);
-                cell.setGravity(Gravity.CENTER_HORIZONTAL);
-                cell.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-                TextView w = text(wd[d.getDayOfWeek().getValue() - 1], 11, MUTED, false);
-                w.setGravity(Gravity.CENTER);
-                cell.addView(w);
-                boolean isToday = d.equals(today);
-                int fg = INK;
-                GradientDrawable bg = new GradientDrawable();
-                bg.setShape(GradientDrawable.OVAL);
-                bg.setColor(0x00000000);
-                switch (k) {
-                    case "regla":
-                        bg.setColor(ACCENT);
-                        fg = ON_ACCENT;
-                        break;
-                    case "regla?":
-                        bg.setStroke(dp(2), ACCENT, dp(3), dp(2));
-                        break;
-                    case "ovulacion":
-                        bg.setColor(FERTILE);
-                        fg = 0xFFFFFFFF;
-                        break;
-                    case "fertil":
-                        bg.setColor(0x332E9E8A);
-                        break;
-                }
-                if (isToday && k.isEmpty()) bg.setStroke(dp(2), INK);
-                TextView n = text(String.valueOf(d.getDayOfMonth()), 14, fg, isToday);
-                n.setGravity(Gravity.CENTER);
-                n.setBackground(bg);
-                LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(dp(34), dp(34));
-                nl.topMargin = dp(2);
-                nl.bottomMargin = dp(6);
-                n.setLayoutParams(nl);
-                String desc = Cycles.fmt(d) + (k.equals("regla") ? ", regla" : k.equals("regla?") ? ", regla prevista"
-                        : k.equals("ovulacion") ? ", ovulación probable" : k.equals("fertil") ? ", día fértil" : "");
-                n.setContentDescription(desc);
-                cell.addView(n);
-                row.addView(cell);
-            }
-            box.addView(row);
-        }
-        LinearLayout legend = new LinearLayout(this);
-        legend.setGravity(Gravity.CENTER_VERTICAL);
-        legend.setPadding(0, dp(4), 0, 0);
-        legend.addView(legendDot(ACCENT, false));
-        legend.addView(legendText("Regla"));
-        legend.addView(legendDot(ACCENT, true));
-        legend.addView(legendText("Prevista"));
-        legend.addView(legendDot(0x332E9E8A, false));
-        legend.addView(legendText("Fértil"));
-        legend.addView(legendDot(FERTILE, false));
-        legend.addView(legendText("Ovulación"));
-        box.addView(legend);
-        return box;
-    }
-
     private View legendDot(int color, boolean dashed) {
         View v = new View(this);
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
         if (dashed) g.setStroke(dp(2), color, dp(2), dp(1));
         else g.setColor(color);
+        if (color == FERTILE_SOFT) g.setStroke(Math.max(1, dp(1)), FERTILE);
         v.setBackground(g);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(10), dp(10));
-        lp.rightMargin = dp(4);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(12), dp(12));
+        lp.rightMargin = dp(5);
         v.setLayoutParams(lp);
         return v;
     }
 
     private View legendText(String s) {
         TextView t = text(s, 12, MUTED, false);
-        t.setPadding(0, 0, dp(10), 0);
+        t.setPadding(0, 0, dp(12), 0);
         return t;
+    }
+
+    // ------------------------------------------------------------------ registro del día (hoja inferior)
+
+    private android.app.Dialog sheet;
+    private LinearLayout sheetBox;
+
+    private void openLog() {
+        if (sheet != null && sheet.isShowing()) {
+            fillSheet();
+            return;
+        }
+        sheet = new android.app.Dialog(this);
+        sheet.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        ScrollView sv = new ScrollView(this);
+        sheetBox = new LinearLayout(this);
+        sheetBox.setOrientation(LinearLayout.VERTICAL);
+        sheetBox.setPadding(dp(20), dp(10), dp(20), dp(24));
+        sheetBox.setClipChildren(false);
+        sv.addView(sheetBox);
+        sheet.setContentView(sv);
+        android.view.Window w = sheet.getWindow();
+        if (w != null) {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(CARD);
+            float r = dp(28);
+            bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+            w.setBackgroundDrawable(bg);
+            w.setGravity(Gravity.BOTTOM);
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setWindowAnimations(android.R.style.Animation_InputMethod);
+        }
+        sheet.setOnDismissListener(d -> {
+            sheet = null;
+            sheetBox = null;
+        });
+        fillSheet();
+        sheet.show();
+    }
+
+    private void fillSheet() {
+        if (sheetBox == null) return;
+        LinearLayout box = sheetBox;
+        box.removeAllViews();
+        LocalDate today = LocalDate.now();
+        View grip = new View(this);
+        grip.setBackground(round(LINE, dp(3), 0));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(40), dp(5));
+        glp.gravity = Gravity.CENTER_HORIZONTAL;
+        glp.bottomMargin = dp(12);
+        grip.setLayoutParams(glp);
+        box.addView(grip);
+
+        LinearLayout nav = new LinearLayout(this);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
+        TextView prev = text("‹", 26, INK, false);
+        prev.setMinHeight(dp(44));
+        prev.setGravity(Gravity.CENTER);
+        prev.setPadding(dp(4), 0, dp(16), 0);
+        prev.setContentDescription("Día anterior");
+        prev.setOnClickListener(v -> {
+            sel = sel.minusDays(1);
+            fillSheet();
+        });
+        String when = sel.equals(today) ? "Hoy" : sel.equals(today.minusDays(1)) ? "Ayer" : Cycles.fmtY(sel);
+        TextView mid = text(when.equals(Cycles.fmtY(sel)) ? when : when + " · " + Cycles.fmt(sel), 20, INK, true);
+        mid.setGravity(Gravity.CENTER);
+        mid.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        TextView next = text("›", 26, sel.isBefore(today) ? INK : LINE, false);
+        next.setMinHeight(dp(44));
+        next.setGravity(Gravity.CENTER);
+        next.setPadding(dp(16), 0, dp(4), 0);
+        next.setContentDescription("Día siguiente");
+        next.setOnClickListener(v -> {
+            if (sel.isBefore(today)) {
+                sel = sel.plusDays(1);
+                fillSheet();
+            }
+        });
+        nav.addView(prev);
+        nav.addView(mid);
+        nav.addView(next);
+        box.addView(nav);
+
+        JSONObject entry = store.log(sel);
+        box.addView(label("Flujo"));
+        chips(box, "f", FLOWS, 2, f -> f.equals(entry.optString("f")), f -> {
+            if (f.equals(entry.optString("f"))) entry.remove("f");
+            else put(entry, "f", f);
+            saveEntry(entry);
+        });
+        box.addView(label("Síntomas"));
+        JSONArray sy = entry.optJSONArray("sy");
+        chips(box, "sy", SYMPTOMS, 2, s -> contains(sy, s), s -> {
+            JSONArray nx = new JSONArray();
+            boolean had = false;
+            if (sy != null) {
+                for (int i = 0; i < sy.length(); i++) {
+                    String x = sy.optString(i);
+                    if (x.equals(s)) had = true;
+                    else nx.put(x);
+                }
+            }
+            if (!had) nx.put(s);
+            if (nx.length() == 0) entry.remove("sy");
+            else put(entry, "sy", nx);
+            saveEntry(entry);
+        });
+        box.addView(label("Ánimo"));
+        chips(box, "m", MOODS, 3, m -> m.equals(entry.optString("m")), m -> {
+            if (m.equals(entry.optString("m"))) entry.remove("m");
+            else put(entry, "m", m);
+            saveEntry(entry);
+        });
+        box.addView(label("Relación sexual"));
+        chips(box, "sx", SEX, 2, x -> x.equals(entry.optString("sx")), x -> {
+            if (x.equals(entry.optString("sx"))) entry.remove("sx");
+            else put(entry, "sx", x);
+            saveEntry(entry);
+        });
+        lastChip = null;
+        box.addView(button("Listo", true, v -> {
+            if (sheet != null) sheet.dismiss();
+        }));
     }
 
     private void saveEntry(JSONObject entry) {
@@ -1180,7 +1432,6 @@ public class MainActivity extends Activity {
                     for (int i = 0; i < sy.length(); i++) line.append(i > 0 ? ", " : "").append(sy.optString(i));
                 }
                 if (o.has("m")) line.append(line.length() > 0 ? "; " : "").append("ánimo ").append(o.optString("m").toLowerCase());
-                if (o.has("lh")) line.append(line.length() > 0 ? "; " : "").append("prueba de ovulación ").append(o.optString("lh").toLowerCase());
                 if (o.has("sx")) line.append(line.length() > 0 ? "; " : "").append("relación ").append(o.optString("sx").toLowerCase());
                 t.append("- ").append(Cycles.fmtY(LocalDate.parse(k))).append(": ").append(line).append("\n");
             }

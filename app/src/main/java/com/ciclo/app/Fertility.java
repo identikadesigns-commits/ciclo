@@ -7,10 +7,8 @@ import java.util.List;
 /**
  * Fase del ciclo, ovulación y ventana fértil ESTIMADAS. Solo informativo: no sirve como anticonceptivo.
  *
- * Sin prueba de ovulación, la ovulación se estima contando hacia atrás desde la próxima regla
- * (fase lútea de 13–15 días), usando la duración mínima y máxima de sus últimos ciclos. En ciclos irregulares el rango
- * es ancho a propósito. Una prueba de ovulación (LH) positiva sustituye esa estimación: la ovulación
- * suele ocurrir 24–36 h después del pico.
+ * La ovulación se estima contando hacia atrás desde la próxima regla (fase lútea de 13–15 días),
+ * usando la duración mínima y máxima de sus últimos ciclos. En ciclos irregulares el rango es ancho a propósito.
  *
  * Los niveles de probabilidad siguen la forma de Wilcox et al. (NEJM 1995): la concepción solo es
  * posible en los ~5 días previos a la ovulación y ese día, con el máximo en los 2 días anteriores.
@@ -22,7 +20,6 @@ public class Fertility {
 
     public final Cycles cy;
     public final LocalDate today;
-    public LocalDate lh;                    // primera LH positiva de este ciclo
     public LocalDate ovStart, ovEnd;        // ovulación probable
     public LocalDate fertStart, fertEnd;    // ventana fértil
     public LocalDate nextStart, nextEnd;    // próxima regla
@@ -30,24 +27,13 @@ public class Fertility {
     public long lateDays;
     public boolean unprotectedInWindow, anyRelation;
 
-    public Fertility(Cycles cy, List<LocalDate> lhPositives, List<LocalDate> relations,
-                     List<LocalDate> unprotected, LocalDate today) {
+    public Fertility(Cycles cy, List<LocalDate> relations, List<LocalDate> unprotected, LocalDate today) {
         this.cy = cy;
         this.today = today;
         if (cy.last == null) return;
         LocalDate start = cy.last.start;
 
-        for (LocalDate d : lhPositives) {
-            if (!d.isBefore(start) && !d.isAfter(today) && (lh == null || d.isBefore(lh))) lh = d;
-        }
-        if (lh != null) {
-            ovStart = lh;
-            ovEnd = lh.plusDays(2);
-            fertStart = max(start, lh.minusDays(5));
-            fertEnd = ovEnd;
-            nextStart = lh.plusDays(13);   // ovulación (~LH+1) + 12 a 16 días
-            nextEnd = lh.plusDays(17);
-        } else if (cy.hasRange()) {
+        if (cy.hasRange()) {
             nextStart = cy.winStart;
             nextEnd = cy.winEnd;
             // Con la duración real de sus ciclos (no el rango con margen de la próxima regla) y una fase
@@ -85,7 +71,8 @@ public class Fertility {
     public String chance(LocalDate d) {
         if (!hasEstimate()) return null;
         if (cy.ongoing && !d.isAfter(today)) return "Baja";
-        if (!d.isBefore(ovStart.minusDays(2)) && !d.isAfter(ovEnd)) return "Alta";
+        // Con ciclos muy variables no se puede afirmar «Alta» en ningún día concreto.
+        if (!d.isBefore(ovStart.minusDays(2)) && !d.isAfter(ovEnd)) return lowConfidence() ? "Media" : "Alta";
         if (!d.isBefore(fertStart) && !d.isAfter(fertEnd)) return "Media";
         return "Baja";
     }
@@ -102,9 +89,9 @@ public class Fertility {
         return "";
     }
 
-    /** La estimación es poco fiable: pocos ciclos o muy variables, y sin prueba de ovulación. */
+    /** La estimación es poco fiable: pocos ciclos o muy variables. */
     public boolean lowConfidence() {
-        return lh == null && (cy.recent.size() < 3 || cy.irregularFlag());
+        return cy.recent.size() < 3 || cy.irregularFlag();
     }
 
     public boolean suggestTest() {
@@ -143,8 +130,9 @@ public class Fertility {
                 return "Después de la ovulación sube la progesterona. En los días previos a la regla pueden aparecer "
                         + "hinchazón, pechos sensibles, antojos o cambios de ánimo (síndrome premenstrual).";
             case RETRASO:
-                return "Va " + lateDays + (lateDays == 1 ? " día" : " días") + " más tarde que tu ciclo más largo. "
-                        + "En ciclos irregulares pasa a menudo (estrés, viajes, cambios de sueño o de peso).";
+                // Sin cifra: el titular ya dice cuántos días (una sola cifra para el mismo dato).
+                return "Ya pasó tu rango habitual. En ciclos irregulares pasa a menudo "
+                        + "(estrés, viajes, cambios de sueño o de peso).";
             default:
                 if (cy.last == null) return "Registra el día en que te venga la regla para empezar.";
                 return "Con un inicio de regla más podré estimar tu ovulación y tus días fértiles. "
