@@ -21,13 +21,17 @@ public class UpdateJob extends JobService {
 
     static void schedule(Context c) {
         if (!Updater.configured()) return;
-        JobScheduler js = c.getSystemService(JobScheduler.class);
-        if (js.getPendingJob(JOB_ID) != null) return;
-        js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, UpdateJob.class))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setPeriodic(12L * 60 * 60 * 1000)
-                .setPersisted(true)
-                .build());
+        // Nunca debe impedir que la app abra: si el sistema rechaza el trabajo, solo se pierde el aviso en segundo plano.
+        try {
+            JobScheduler js = c.getSystemService(JobScheduler.class);
+            if (js == null || js.getPendingJob(JOB_ID) != null) return;
+            js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, UpdateJob.class))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPeriodic(12L * 60 * 60 * 1000)
+                    .setPersisted(true)
+                    .build());
+        } catch (RuntimeException ignored) {
+        }
     }
 
     @Override
